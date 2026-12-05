@@ -162,4 +162,4 @@ transport, and the HTTP entry with a real MCP client.
 
 ## License
 
-`UNLICENSED` (proprietary), matching the VoiceMint SDKs.
+MIT — see [LICENSE](LICENSE).
