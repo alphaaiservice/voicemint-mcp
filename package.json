@@ -1,0 +1,55 @@
+{
+  "name": "@voicemint/mcp",
+  "version": "0.1.0",
+  "description": "VoiceMint MCP server: build and run voice agents, calls and campaigns from Claude, Cursor and other MCP clients",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "voicemint-mcp": "./dist/stdio.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SECURITY.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "voicemint",
+    "voice-agents",
+    "claude"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-catalogue.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "start": "node dist/stdio.js",
+    "start:http": "node dist/http.js",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^20.11.0",
+    "eslint": "^9.17.0",
+    "typescript": "~5.6.3",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^3.2.0"
+  }
+}
