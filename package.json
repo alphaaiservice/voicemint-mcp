@@ -2,7 +2,7 @@
   "name": "@voicemint/mcp",
   "version": "0.1.0",
   "description": "VoiceMint MCP server: build and run voice agents, calls and campaigns from Claude, Cursor and other MCP clients",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
