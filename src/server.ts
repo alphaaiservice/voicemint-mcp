@@ -1,6 +1,8 @@
 /**
  * The MCP server (transport-independent): tools, resource templates and
- * prompts from the catalogue, served by one {@link Toolkit}.
+ * prompts of the toolkit's enabled groups, served by one {@link Toolkit}.
+ * Call `await toolkit.ready()` first so the instructions name the groups
+ * (the handlers wait for it too).
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
@@ -20,16 +22,17 @@ const dump = (payload: unknown) => JSON.stringify(payload, null, 2);
 
 export function buildServer(toolkit: Toolkit): Server {
   const info = toolkit.spec.server ?? { name: 'voicemint' };
+  const instructions = toolkit.instructions();
   const server = new Server(
     { name: info.name, version: VERSION },
     {
       capabilities: { tools: {}, resources: {}, prompts: {} },
-      ...(info.instructions ? { instructions: info.instructions } : {}),
+      ...(instructions ? { instructions } : {}),
     },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: toolkit.tools.map((t) => ({
+    tools: (await toolkit.ready()).tools.map((t) => ({
       name: t.name,
       ...(t.title ? { title: t.title } : {}),
       description: t.description,
@@ -44,7 +47,7 @@ export function buildServer(toolkit: Toolkit): Server {
   });
 
   server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
-    resourceTemplates: toolkit.resources.map((r) => ({
+    resourceTemplates: (await toolkit.ready()).resources.map((r) => ({
       uriTemplate: r.uri_template,
       name: r.name,
       ...(r.title ? { title: r.title } : {}),
@@ -62,7 +65,7 @@ export function buildServer(toolkit: Toolkit): Server {
   });
 
   server.setRequestHandler(ListPromptsRequestSchema, async () => ({
-    prompts: [...toolkit.prompts.values()].map((p) => ({
+    prompts: [...(await toolkit.ready()).prompts.values()].map((p) => ({
       name: p.name,
       ...(p.title ? { title: p.title } : {}),
       ...(p.description ? { description: p.description } : {}),
@@ -76,6 +79,7 @@ export function buildServer(toolkit: Toolkit): Server {
 
   server.setRequestHandler(GetPromptRequestSchema, async (request) => {
     const name = request.params.name;
+    await toolkit.ready();
     const text = toolkit.renderPrompt(name, (request.params.arguments ?? {}) as Record<string, string>);
     return {
       description: toolkit.prompts.get(name)?.description ?? '',
