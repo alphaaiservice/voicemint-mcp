@@ -57,7 +57,7 @@ describe('MCP protocol (in memory)', () => {
       expect(String((res.contents[0] as { text: string }).text)).toContain('+********3210');
 
       const { prompts } = await client.listPrompts();
-      expect(new Set(prompts.map((p) => p.name))).toEqual(new Set(['build_agent', 'test_agent_call', 'summarise_campaign']));
+      expect(new Set(prompts.map((p) => p.name))).toEqual(new Set(loadSpec().prompts.map((p) => p.name)));
       const got = await client.getPrompt({ name: 'summarise_campaign', arguments: { campaign_id: 'k1' } });
       expect((got.messages[0]!.content as { text: string }).text).toContain('k1');
     } finally {
@@ -66,3 +66,61 @@ describe('MCP protocol (in memory)', () => {
     expect(api.seen()).not.toContain('POST /agents/calls');
   });
 });
+
+async function connected(toolkit: ReturnType<typeof kit>) {
+  await toolkit.ready();
+  const server = buildServer(toolkit);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'vitest', version: '0' });
+  await Promise.all([server.connect(serverT), client.connect(clientT)]);
+  return client;
+}
+
+describe('MCP protocol per tool group', () => {
+  const spec = loadSpec();
+  const inGroup = (g: string) => spec.tools.filter((t) => t.groups.includes(g as never) || t.groups.includes('jobs')).map((t) => t.name);
+
+  it.each(['agents', 'voice', 'music', 'video', 'image', 'meet', 'jobs'])('lists only the %s tools (plus jobs)', async (group) => {
+    const client = await connected(kit(routedApi(), { toolsets: [group] }));
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name)).toEqual(inGroup(group));
+      for (const name of ['get_job', 'wait_for_job', 'get_download_link', 'credit_balance']) expect(tools.map((t) => t.name)).toContain(name);
+      const { prompts } = await client.listPrompts();
+      for (const p of prompts) expect(spec.prompts.find((x) => x.name === p.name)!.group).toBe(group);
+      const { resourceTemplates } = await client.listResourceTemplates();
+      for (const r of resourceTemplates) expect(spec.resources.find((x) => x.uri_template === r.uriTemplate)!.group).toBe(group);
+      expect(client.getInstructions()).toContain(`Enabled tool groups: ${group === 'jobs' ? 'jobs' : `${group}, jobs`}.`);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('keeps tool counts per group small', () => {
+    for (const g of ['agents', 'voice', 'music', 'video', 'image', 'meet', 'jobs']) {
+      expect(spec.tools.filter((t) => t.groups.includes(g as never)).length, g).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('auto mode lists what the key may use', async () => {
+    const api = routedApi({
+      'GET /agents': [403, { detail: 'no' }],
+      'GET /meet/categories': [403, { detail: 'no' }],
+      'GET /credits/balance': { total_available: 1 },
+    });
+    const client = await connected(kit(api, { toolsets: 'auto' }));
+    try {
+      const names = (await client.listTools()).tools.map((t) => t.name);
+      expect(names).toContain('generate_music');
+      expect(names).toContain('text_to_speech');
+      expect(names).not.toContain('list_agents');
+      expect(names).not.toContain('list_meets');
+      const preview = await client.callTool({ name: 'generate_image', arguments: { prompt: 'cat' } });
+      expect(text(preview).status).toBe('confirmation_required');
+      expect(api.seen()).not.toContain('POST /generate/image');
+    } finally {
+      await client.close();
+    }
+  });
+});
+

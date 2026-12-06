@@ -50,7 +50,59 @@ const CASES: Record<string, [Record<string, unknown>, string, string, Record<str
   run_workflow: [{ workflow_id: 'w1', input: { x: 1 } }, 'POST', '/agents/workflows/w1/run', {}, { input: { x: 1 } }],
   get_workflow_run: [{ run_id: 'r1' }, 'GET', '/agents/workflows/runs/r1', {}, undefined],
   credit_balance: [{}, 'GET', '/credits/balance', {}, undefined],
+  // voice
+  delete_voice: [{ voice_id: 'v1' }, 'DELETE', '/voice-cloning/voice/v1', {}, undefined],
+  list_voice_effects: [{}, 'GET', '/voice-effects/effects', {}, undefined],
+  translate_text: [
+    { text: 'Hello', target_language: 'hi', glossary: { VoiceMint: 'VoiceMint' } },
+    'POST', '/translation/translate-text', {}, { text: 'Hello', target_language: 'hi', glossary: { VoiceMint: 'VoiceMint' } },
+  ],
+  list_dubbing_projects: [{ limit: 5 }, 'GET', '/video-dubbing/projects', { limit: '5' }, undefined],
+  // music
+  create_song: [
+    { prompt: 'A monsoon love song', language: 'Hindi', duration_seconds: 60 },
+    'POST', '/music/songs', {}, { prompt: 'A monsoon love song', language: 'Hindi', duration_seconds: 60 },
+  ],
+  list_songs: [{ limit: 3, search: 'rain' }, 'GET', '/music/songs', { limit: '3', search: 'rain' }, undefined],
+  get_song: [{ song_id: 42 }, 'GET', '/music/songs/42', {}, undefined],
+  // video
+  generate_video: [
+    { prompt: 'A drone shot over tea gardens', duration: 5, aspect_ratio: '16:9' },
+    'POST', '/generate/video', {}, { prompt: 'A drone shot over tea gardens', duration: 5, aspect_ratio: '16:9' },
+  ],
+  list_video_models: [{}, 'GET', '/ai-models/video', {}, undefined],
+  // image
+  generate_image: [
+    { prompt: 'A red bicycle', width: 1024, height: 768, num_outputs: 2 },
+    'POST', '/generate/image', {}, { prompt: 'A red bicycle', width: 1024, height: 768, num_outputs: 2 },
+  ],
+  list_image_models: [{}, 'GET', '/ai-models/image', {}, undefined],
+  // meet
+  list_personas: [{ search: 'coach', page_size: 10 }, 'GET', '/meet/personas', { search: 'coach', page_size: '10' }, undefined],
+  list_meet_categories: [{}, 'GET', '/meet/categories', {}, undefined],
+  list_experts: [{ category_id: 'cat1' }, 'GET', '/meet/experts', { category_id: 'cat1' }, undefined],
+  create_expert: [
+    { category_id: 'cat1', character_id: 'ch1', name: 'Tax coach', expertise: 'Indian income tax' },
+    'POST', '/meet/experts', {}, { category_id: 'cat1', character_id: 'ch1', name: 'Tax coach', expertise: 'Indian income tax' },
+  ],
+  list_meets: [{}, 'GET', '/meet/meets', {}, undefined],
+  get_meet: [{ meet_id: 7 }, 'GET', '/meet/meets/7', {}, undefined],
+  create_meet: [
+    { character_id: 'ch1', topic: 'Backend interview', target_minutes: 15 },
+    'POST', '/meet/meets', {}, { character_id: 'ch1', topic: 'Backend interview', target_minutes: 15 },
+  ],
+  add_meet_source: [
+    { meet_id: 7, url: 'https://example.com/notes' },
+    'POST', '/meet/meets/7/sources', {}, { kind: 'url', url: 'https://example.com/notes' },
+  ],
+  end_meet: [{ meet_id: 7 }, 'POST', '/meet/meets/7/end', {}, undefined],
 };
+
+// Tools with a handler (uploads, audio answers, jobs): tested in media.test.ts and jobs.test.ts.
+const HANDLER_TOOLS = [
+  'update_agent', 'text_to_speech', 'transcribe_audio', 'list_voices', 'clone_voice', 'change_voice', 'isolate_voice',
+  'translate_audio', 'dub_video', 'generate_music', 'edit_image', 'get_job', 'wait_for_job', 'get_download_link',
+];
 
 describe('catalogue', () => {
   it('is consistent: risk, annotations, confirm_token, path arguments', () => {
@@ -62,11 +114,32 @@ describe('catalogue', () => {
       expect(tool.annotations.destructiveHint, tool.name).toBe(tool.risk === 'confirm');
       if (tool.risk === 'confirm') expect(tool.input_schema.properties).toHaveProperty('confirm_token');
       for (const [, name] of tool.http.path.matchAll(/\{(\w+)\}/g)) expect(tool.input_schema.required).toContain(name);
+      expect(tool.groups.length, tool.name).toBeGreaterThan(0);
+      for (const g of tool.groups) expect(Object.keys(spec.toolsets)).toContain(g);
+      if (tool.preview === 'generation') expect(tool.preview_summary, tool.name).toBeTruthy();
+      if ('file_url' in tool.input_schema.properties) {
+        expect(tool.input_schema.properties).toHaveProperty('file_path');
+        expect(tool.annotations.openWorldHint, tool.name).toBe(true);
+      }
+    }
+    const names = spec.tools.map((t: { name: string }) => t.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const r of spec.resources) expect(Object.keys(spec.toolsets)).toContain(r.group);
+    for (const p of spec.prompts) expect(Object.keys(spec.toolsets)).toContain(p.group);
+  });
+
+  it('marks every paid generation as a confirm tool', () => {
+    const tools = Object.fromEntries(loadSpec().tools.map((t) => [t.name, t]));
+    for (const name of [
+      'text_to_speech', 'clone_voice', 'change_voice', 'isolate_voice', 'translate_audio', 'dub_video', 'delete_voice',
+      'generate_music', 'create_song', 'generate_video', 'generate_image', 'edit_image',
+    ]) {
+      expect(tools[name]!.risk, name).toBe('confirm');
     }
   });
 
   it('has an HTTP test case for every tool', () => {
-    expect(new Set([...Object.keys(CASES), 'update_agent'])).toEqual(new Set(loadSpec().tools.map((t) => t.name)));
+    expect(new Set([...Object.keys(CASES), ...HANDLER_TOOLS])).toEqual(new Set(loadSpec().tools.map((t) => t.name)));
   });
 });
 

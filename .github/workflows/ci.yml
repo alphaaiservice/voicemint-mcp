@@ -39,4 +39,5 @@ jobs:
           docker run -d --name mcp -p 8080:8080 voicemint-mcp:ci
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/readyz && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/mcp -d '{}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/mcp -H 'authorization: Bearer vm_sk_test_ci12345678' -H 'x-voicemint-toolsets: bogus' -d '{}')" = 400
           docker rm -f mcp

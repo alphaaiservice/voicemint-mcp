@@ -7,6 +7,11 @@
  *   GET  /healthz   liveness
  *   GET  /readyz    readiness (the catalogue loaded)
  *
+ * Tool groups: the X-VoiceMint-Toolsets header (`agents,music`, `all`, `auto`)
+ * per request, else VOICEMINT_MCP_TOOLSETS, else auto (the key's permissions,
+ * detected once per key and cached for 5 minutes). `file_path` arguments are
+ * refused here (only public `file_url`s).
+ *
  * Environment: PORT (8080), HOST (127.0.0.1; the image sets 0.0.0.0),
  * VOICEMINT_BASE_URL (the API, default production), VOICEMINT_MCP_CONFIRM_SECRET
  * (HMAC secret for confirm tokens; set the same value on every replica),
@@ -22,7 +27,17 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 
 import { VoiceMintClient, type FetchLike } from './client.js';
 import { ConfirmStore, Toolkit, loadSpec } from './core.js';
+import type { Lookup } from './files.js';
 import { buildServer } from './server.js';
+import {
+  DetectionCache,
+  TOOLSETS_ENV,
+  TOOLSETS_HEADER,
+  ToolsetError,
+  detectToolsets,
+  parseToolsets,
+  type ToolsetChoice,
+} from './toolsets.js';
 import { VERSION } from './version.js';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -38,6 +53,12 @@ export interface HttpOptions {
   /** Browser origins allowed to call /mcp (default: VOICEMINT_MCP_ALLOWED_ORIGINS; empty = any). */
   allowedOrigins?: string[];
   allowUnconfirmed?: boolean;
+  /** Default tool groups when a request sends no X-VoiceMint-Toolsets header (default: VOICEMINT_MCP_TOOLSETS, else auto). */
+  toolsets?: string;
+  /** fetch for third-party URLs (file_url downloads, link checks; tests). */
+  fetchExternal?: FetchLike;
+  /** DNS lookup for the private-address check (tests). */
+  lookup?: Lookup;
   /** One line per request (default: JSON to stderr). Never given keys or bodies. */
   log?: (entry: Record<string, unknown>) => void;
 }
@@ -88,6 +109,9 @@ export function createHttpServer(options: HttpOptions = {}): HttpServer {
   );
   const allowedOrigins = options.allowedOrigins ?? envList('VOICEMINT_MCP_ALLOWED_ORIGINS');
   const log = options.log ?? ((entry) => process.stderr.write(`${JSON.stringify(entry)}\n`));
+  // Fails at start-up (not per request) when the server's own default is wrong.
+  const defaultToolsets: ToolsetChoice = parseToolsets(options.toolsets ?? process.env[TOOLSETS_ENV]);
+  const detections = new DetectionCache();
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = (req.url ?? '/').split('?')[0];
@@ -114,6 +138,16 @@ export function createHttpServer(options: HttpOptions = {}): HttpServer {
       });
     }
 
+    let toolsets = defaultToolsets;
+    const header = req.headers[TOOLSETS_HEADER];
+    if (header !== undefined) {
+      try {
+        toolsets = parseToolsets(Array.isArray(header) ? header.join(',') : header);
+      } catch (err) {
+        return rpcError(res, 400, -32602, err instanceof ToolsetError ? err.message : 'Bad X-VoiceMint-Toolsets header');
+      }
+    }
+
     let body: unknown;
     try {
       body = await readBody(req);
@@ -128,12 +162,19 @@ export function createHttpServer(options: HttpOptions = {}): HttpServer {
       userAgent: `voicemint-mcp/${VERSION} http`,
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
+    const subject = createHash('sha256').update(apiKey).digest('hex');
     const toolkit = new Toolkit(client, {
       spec,
       confirm,
-      subject: createHash('sha256').update(apiKey).digest('hex'),
+      subject,
+      toolsets,
+      detect: () => detections.get(subject, () => detectToolsets(client)),
+      allowLocalFiles: false,
+      ...(options.fetchExternal ? { fetchExternal: options.fetchExternal } : {}),
+      ...(options.lookup ? { lookup: options.lookup } : {}),
       ...(options.allowUnconfirmed !== undefined ? { allowUnconfirmed: options.allowUnconfirmed } : {}),
     });
+    await toolkit.ready();
     const server = buildServer(toolkit);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {

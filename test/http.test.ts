@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { loadSpec } from '../src/core.js';
 import { createHttpServer } from '../src/http.js';
 import { routedApi, type Api } from './helpers.js';
 
@@ -42,9 +43,22 @@ const callRoutes = () =>
     'GET /agents': { items: [{ id: 'a1', name: 'EMI bot' }], total: 1 },
     'GET /agents/a1': { id: 'a1', name: 'EMI bot' },
     'GET /agents/numbers': { items: [] },
-    'GET /credits/balance': { total_available: 10 },
+    'GET /credits/balance': [403, { detail: 'This API key does not have permission for media read access' }],
+    'GET /meet/categories': [403, { detail: 'This API key does not have permission for meet read access' }],
     'POST /agents/calls': [201, { call_id: 'c9' }],
   });
+const AGENTS_AND_JOBS = loadSpec()
+  .tools.filter((t) => t.groups.includes('agents') || t.groups.includes('jobs'))
+  .map((t) => t.name);
+
+async function connectWith(base: string, key: string, toolsets: string): Promise<Client> {
+  const client = new Client({ name: 'vitest-http', version: '0' });
+  const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${key}`, 'X-VoiceMint-Toolsets': toolsets } },
+  });
+  await client.connect(transport);
+  return client;
+}
 
 describe('HTTP entry', () => {
   it('answers /healthz and /readyz without a key', async () => {
@@ -53,7 +67,7 @@ describe('HTTP entry', () => {
     expect(health.status).toBe(200);
     expect(await health.json()).toMatchObject({ status: 'ok' });
     const ready = await fetch(`${base}/readyz`);
-    expect(await ready.json()).toMatchObject({ status: 'ready', tools: 21 });
+    expect(await ready.json()).toMatchObject({ status: 'ready', tools: loadSpec().tools.length });
     expect((await fetch(`${base}/nope`)).status).toBe(404);
   });
 
@@ -83,7 +97,8 @@ describe('HTTP entry', () => {
     const client = await connect(base, KEY_A);
     try {
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(21);
+      // auto: this key may use agents only (media and meet probes answer 403).
+      expect(tools.map((t) => t.name)).toEqual(AGENTS_AND_JOBS);
       const result = await client.callTool({ name: 'list_agents', arguments: {} });
       expect(JSON.parse((result.content as any)[0].text).result.total).toBe(1);
       expect(api.last.headers.authorization).toBe(`Bearer ${KEY_A}`);
@@ -111,6 +126,65 @@ describe('HTTP entry', () => {
     } finally {
       await a.close();
       await b.close();
+    }
+  });
+
+  it('detects groups once per key (cached across stateless requests)', async () => {
+    const api = callRoutes();
+    const base = await start(api);
+    const a = await connect(base, KEY_A);
+    try {
+      await a.listTools();
+      await a.listTools();
+      await a.callTool({ name: 'list_agents', arguments: {} });
+      expect(api.seen().filter((s) => s === 'GET /meet/categories')).toHaveLength(1);
+    } finally {
+      await a.close();
+    }
+  });
+
+  it('honours the X-VoiceMint-Toolsets header, and the server default', async () => {
+    const api = callRoutes();
+    let base = await start(api);
+    const music = await connectWith(base, KEY_A, 'music');
+    try {
+      const names = (await music.listTools()).tools.map((t) => t.name);
+      expect(names).toContain('generate_music');
+      expect(names).not.toContain('list_agents');
+      expect(api.seen()).not.toContain('GET /meet/categories'); // explicit: no detection
+    } finally {
+      await music.close();
+    }
+    const bad = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      headers: { authorization: `Bearer ${KEY_A}`, 'content-type': 'application/json', 'x-voicemint-toolsets': 'agents,bogus' },
+    });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.message).toMatch(/bogus/);
+
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    base = await start(api, { toolsets: 'image' });
+    const img = await connect(base, KEY_B);
+    try {
+      const names = (await img.listTools()).tools.map((t) => t.name);
+      expect(names).toEqual(loadSpec().tools.filter((t) => t.groups.includes('image') || t.groups.includes('jobs')).map((t) => t.name));
+    } finally {
+      await img.close();
+    }
+  });
+
+  it('refuses file_path on the hosted server', async () => {
+    const api = callRoutes();
+    const base = await start(api, { toolsets: 'voice', allowUnconfirmed: true });
+    const c = await connect(base, KEY_A);
+    try {
+      const r = await c.callTool({ name: 'transcribe_audio', arguments: { file_path: '/etc/passwd.mp3' } });
+      expect(r.isError).toBe(true);
+      expect(JSON.parse((r.content as any)[0].text).error.message).toMatch(/only available with the local/);
+      expect(api.seen()).not.toContain('POST /speech-to-text/transcribe');
+    } finally {
+      await c.close();
     }
   });
 });
