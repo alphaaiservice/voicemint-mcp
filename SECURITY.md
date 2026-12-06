@@ -11,26 +11,39 @@ reproduce. We aim to acknowledge within 3 working days.
 - **No data or credentials of its own.** Every tool is a call to the
   VoiceMint public API with the caller's API key. Permissions, billing,
   compliance checks and rate limits are enforced by the API, never here.
-- **Keys.** Use a dedicated secret key with only the `agents` permission
-  (read-only if the assistant only needs to read) and a test key
+- **Keys.** Use a dedicated secret key with only the permissions the
+  assistant needs (`agents`, `media`, `meet`; read-only if it only needs to
+  read). The server's tool groups follow the key's permissions by default and a test key
   (`vm_sk_test_…`) while experimenting. Keys can never reach admin, account,
   key-management or billing endpoints. Revoke a key in VoiceMint →
   Settings → Developers and it stops working at once. Never commit a key to
   a client config that is checked in.
 - **Confirmation.** Placing a call, starting or cancelling a campaign,
-  publishing an agent and running a workflow first return a preview and a
+  publishing an agent, running a workflow, deleting a cloned voice and
+  every paid generation (speech, cloning, voice effects, isolation, audio
+  translation, dubbing, music, songs, video, images) first return a preview and a
   `confirm_token` (HMAC-SHA256 over the tool, the exact arguments and the
   caller's key; 5-minute expiry; single use). The assistant must show the
   preview and ask you. `VOICEMINT_MCP_ALLOW_UNCONFIRMED=1` disables this and
   should only be used for unattended automation you trust.
-- **Prompt injection.** Transcripts, contacts, knowledge text, agent replies
-  and workflow output are returned with an `untrusted_content_warning`.
+- **Prompt injection.** Transcripts, translations, contacts, knowledge text,
+  meet content, agent replies, workflow output and job records are returned with an `untrusted_content_warning`.
   Costly actions still need your confirmation, which shows the real
   recipient and cost.
 - **Privacy.** Contact phone numbers are masked unless the assistant asks
   for them in full (`show_full_numbers`). The HTTP server logs method, path,
   status and duration only: never keys, tool arguments or results.
-- **No URL fetching.** The server never fetches URLs itself.
+- **URL fetching is narrow.** The server fetches a URL itself only for an
+  input file the assistant passed as `file_url` (and for `get_download_link`
+  with `check: true`, a HEAD request). Only public `https://` addresses are
+  allowed (loopback, private, link-local and similar ranges are refused
+  after DNS resolution), redirects are not followed, downloads are
+  size-limited, and no API key or other header of yours is sent. Result
+  files are never downloaded: the assistant gets links. Links on the API's
+  own host need your key and are only described, never fetched.
+- **Local files.** `file_path` works only on the local stdio server and only
+  for audio, video and image files; `VOICEMINT_MCP_LOCAL_FILES=0` turns it
+  off. The hosted server refuses it.
 
 ## Hosted deployment notes
 
