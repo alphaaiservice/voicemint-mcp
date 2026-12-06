@@ -2,6 +2,11 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## 0.2.1 — 2026-12-06
+
+- Published from GitHub Actions through npm trusted publishing (OIDC), with
+  provenance; no stored npm token. No code changes.
+
 ## 0.2.0
 
 Tool groups: one server for every VoiceMint app.
