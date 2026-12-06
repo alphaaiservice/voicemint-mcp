@@ -17,8 +17,7 @@ returns file contents: results are links.
 - Hosted: the same code over Streamable HTTP (`node dist/http.js`, or the
   Docker image), each caller sending their own key.
 
-> Status: 0.2.0, not yet published to npm. Until it is, build from source
-> (below) and point your client at `node /path/to/voicemint-mcp/dist/stdio.js`.
+> Status: published on npm as `@voicemint/mcp`, on ghcr.io and in the MCP registry as `com.alphaaiservice/voicemint-mcp`.
 
 ## Get a key
 

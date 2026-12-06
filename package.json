@@ -1,6 +1,6 @@
 {
   "name": "@voicemint/mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "VoiceMint MCP server: voice agents, calls and campaigns, Voice Lab, music, video, image and Meet from Claude, Cursor and other MCP clients",
   "license": "MIT",
   "author": {
