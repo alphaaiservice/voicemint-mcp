@@ -41,6 +41,10 @@ Tool groups: one server for every VoiceMint app.
   `background_music`, `dub_video`, `product_image`, `practice_interview`;
   new resources `voicemint://songs/{song_id}`, `voicemint://meets/{meet_id}`.
 - Catalogue `spec_version` 2 (tool `groups`, `toolsets`).
+- The default API base URL is now `https://api.voicemint.io/api/v1`, the
+  VoiceMint developer API address. The previous default,
+  `https://voicemint-api.alphaaiservice.com/api/v1`, still works: it serves
+  the same API, so a `VOICEMINT_BASE_URL` pinned to it keeps working.
 
 ## 0.1.0
 

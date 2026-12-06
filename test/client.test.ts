@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiError, ConnectionError, VoiceMintClient, VoiceMintError } from '../src/client.js';
+import { ApiError, ConnectionError, DEFAULT_BASE_URL, VoiceMintClient, VoiceMintError } from '../src/client.js';
 import { BASE, KEY, respond, routedApi } from './helpers.js';
 
 function client(fetch: any, sleeps: number[] = []) {
@@ -15,6 +15,17 @@ describe('VoiceMintClient', () => {
       expect(() => new VoiceMintClient()).toThrow(VoiceMintError);
     } finally {
       if (saved !== undefined) process.env.VOICEMINT_API_KEY = saved;
+    }
+  });
+
+  it('defaults to the developer API address unless VOICEMINT_BASE_URL is set', () => {
+    const saved = process.env.VOICEMINT_BASE_URL;
+    delete process.env.VOICEMINT_BASE_URL;
+    try {
+      expect(DEFAULT_BASE_URL).toBe('https://api.voicemint.io/api/v1');
+      expect(new VoiceMintClient({ apiKey: KEY }).baseUrl).toBe('https://api.voicemint.io/api/v1');
+    } finally {
+      if (saved !== undefined) process.env.VOICEMINT_BASE_URL = saved;
     }
   });
 
