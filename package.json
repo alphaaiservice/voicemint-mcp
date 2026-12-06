@@ -3,6 +3,21 @@
   "version": "0.2.0",
   "description": "VoiceMint MCP server: voice agents, calls and campaigns, Voice Lab, music, video, image and Meet from Claude, Cursor and other MCP clients",
   "license": "MIT",
+  "author": {
+    "name": "Alpha AI Service Pvt Ltd",
+    "email": "developers@alphaaiservice.com",
+    "url": "https://github.com/alphaaiservice"
+  },
+  "homepage": "https://docs.voicemint.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alphaaiservice/voicemint-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alphaaiservice/voicemint-mcp/issues",
+    "email": "developers@alphaaiservice.com"
+  },
+  "mcpName": "com.alphaaiservice/voicemint-mcp",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -25,11 +40,17 @@
   "engines": {
     "node": ">=20"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "mcp",
     "model-context-protocol",
+    "mcp-server",
     "voicemint",
     "voice-agents",
+    "text-to-speech",
+    "speech",
     "claude"
   ],
   "scripts": {

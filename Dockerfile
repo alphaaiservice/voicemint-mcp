@@ -13,6 +13,11 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:20-bookworm-slim
+# The MCP registry checks this label to tie the image to server.json; the
+# source label links the ghcr.io package to this repository.
+LABEL io.modelcontextprotocol.server.name="com.alphaaiservice/voicemint-mcp" \
+      org.opencontainers.image.source="https://github.com/alphaaiservice/voicemint-mcp" \
+      org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080

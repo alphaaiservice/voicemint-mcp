@@ -1,0 +1,231 @@
+name: Release
+
+# On a tag v<version> (see RELEASING.md):
+#   1. npm: @voicemint/mcp with trusted publishing (OIDC, npm CLI >= 11.5.1).
+#      The trusted publisher on npmjs.com must match owner alphaaiservice,
+#      repository voicemint-mcp, workflow release.yml, environment npm.
+#   2. ghcr.io/alphaaiservice/voicemint-mcp: vX.Y.Z, X.Y.Z, X.Y and latest,
+#      linux/amd64 + linux/arm64, pushed with GITHUB_TOKEN.
+#   3. MCP registry: server.json as com.alphaaiservice/voicemint-mcp. GitHub
+#      OIDC only covers io.github.* names, so the com.alphaaiservice namespace
+#      is proven with DNS: a TXT record on alphaaiservice.com and the matching
+#      Ed25519 private key in the MCP_PRIVATE_KEY secret.
+#   4. The GitHub Release, with the CHANGELOG.md section as notes.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only. Publishing also needs the run to be on a tag (Use workflow from: Tags)."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/alphaaiservice/voicemint-mcp
+  # Pinned on purpose; bump deliberately (releases are verified with cosign below).
+  MCP_PUBLISHER_VERSION: v1.8.21
+
+jobs:
+  verify:
+    name: Version and changelog
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      tag: ${{ steps.gate.outputs.tag }}
+      publish: ${{ steps.gate.outputs.publish }}
+      prerelease: ${{ steps.gate.outputs.prerelease }}
+      dist_tag: ${{ steps.gate.outputs.dist_tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version, the tag, server.json and CHANGELOG.md
+        id: gate
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          version="$(jq -r .version package.json)"
+          fail=0
+          check() { # check <what> <value>
+            if [ "$2" != "$version" ]; then
+              echo "::error::$1 is '$2' but package.json says $version"
+              fail=1
+            fi
+          }
+          check "src/version.ts VERSION" "$(sed -n "s/^export const VERSION = '\(.*\)';$/\1/p" src/version.ts)"
+          check "server.json version" "$(jq -r .version server.json)"
+          check "server.json npm package version" \
+            "$(jq -r '.packages[] | select(.registryType == "npm") | .version' server.json)"
+          if [ "$(jq -r .name server.json)" != "$(jq -r .mcpName package.json)" ]; then
+            echo "::error::server.json name and package.json mcpName differ (the registry requires them to match)"
+            fail=1
+          fi
+          if [ "$fail" != 0 ]; then exit 1; fi
+          bash .github/scripts/release-verify.sh "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  ci:
+    name: CI
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Pack and validate server.json (dry run)
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: npm publish --dry-run
+        env:
+          DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
+        run: npm publish --dry-run --access public --tag "$DIST_TAG"
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: bash .github/scripts/install-mcp-publisher.sh
+      - name: Validate server.json with the registry
+        run: ./mcp-publisher validate
+
+  publish-npm:
+    name: Publish to npm
+    needs: [verify, package]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@voicemint/mcp/v/${{ needs.verify.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing + provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing (>= 11.5.1)
+        run: npm install -g npm@^11.5.1 && npm --version
+      - run: npm ci --ignore-scripts
+      - name: Publish
+        env:
+          DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
+          # Only for the very first publish, before the package exists and a
+          # trusted publisher can be added on npmjs.com (see RELEASING.md).
+          # Leave the NPM_TOKEN secret unset afterwards: npm then uses OIDC.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public --tag "$DIST_TAG"
+
+  docker:
+    name: Docker image
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        if: needs.verify.outputs.publish == 'true'
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          # On a tag v1.2.3: v1.2.3, 1.2.3, 1.2 and (not for pre-releases) latest.
+          tags: |
+            type=semver,pattern=v{{version}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: |
+            latest=auto
+          labels: |
+            io.modelcontextprotocol.server.name=com.alphaaiservice/voicemint-mcp
+            org.opencontainers.image.title=VoiceMint MCP server
+            org.opencontainers.image.vendor=Alpha AI Service Pvt Ltd
+            org.opencontainers.image.url=https://docs.voicemint.io
+      - uses: docker/login-action@v3
+        if: needs.verify.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          # A dry run builds amd64 only (no emulation); a release builds both.
+          platforms: ${{ needs.verify.outputs.publish == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ needs.verify.outputs.publish == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  mcp-registry:
+    name: Publish to the MCP registry
+    needs: [verify, publish-npm]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: mcp-registry
+      url: https://registry.modelcontextprotocol.io/v0/servers?search=com.alphaaiservice/voicemint-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: bash .github/scripts/install-mcp-publisher.sh
+      - name: Wait until npm serves the new version
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          for _ in $(seq 1 30); do
+            if [ "$(npm view "@voicemint/mcp@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::@voicemint/mcp@$VERSION is not on npm yet"
+          exit 1
+      - name: Log in (DNS, alphaaiservice.com)
+        env:
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
+        run: ./mcp-publisher login dns --domain alphaaiservice.com
+      - name: Publish server.json
+        run: ./mcp-publisher publish
+
+  github-release:
+    name: GitHub Release
+    needs: [verify, publish-npm, docker, mcp-registry]
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes-file release-notes.md "${flags[@]}"
+          fi
