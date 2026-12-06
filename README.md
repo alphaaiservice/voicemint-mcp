@@ -123,7 +123,7 @@ Leave out `VOICEMINT_MCP_TOOLSETS` for `auto`.
 | variable | |
 |---|---|
 | `VOICEMINT_API_KEY` | required (stdio): your `vm_sk_…` secret key |
-| `VOICEMINT_BASE_URL` | optional: the API base URL (default `https://voicemint-api.alphaaiservice.com/api/v1`) |
+| `VOICEMINT_BASE_URL` | optional: the API base URL (default `https://api.voicemint.io/api/v1`) |
 | `VOICEMINT_MCP_TOOLSETS` | optional: tool groups (`agents,music`, `all`, `auto`; default `auto`) |
 | `VOICEMINT_MCP_LOCAL_FILES` | stdio: `0` refuses `file_path` arguments (only `file_url`) |
 | `VOICEMINT_MCP_ALLOW_UNCONFIRMED` | `1` skips the confirmation step for costly tools. **Unsafe**: only for unattended scripts you trust |

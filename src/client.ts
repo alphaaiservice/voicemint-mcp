@@ -6,7 +6,7 @@
  */
 import { VERSION } from './version.js';
 
-export const DEFAULT_BASE_URL = 'https://voicemint-api.alphaaiservice.com/api/v1';
+export const DEFAULT_BASE_URL = 'https://api.voicemint.io/api/v1';
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const DEFAULT_MAX_RETRIES = 2;
 const MAX_RETRY_AFTER_SECONDS = 60;
