@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.alphaaiservice/voicemint-mcp",
+  "title": "VoiceMint",
+  "description": "Voice agents, calls and campaigns, Voice Lab, music, video, images and Meet on VoiceMint.",
+  "websiteUrl": "https://docs.voicemint.io",
+  "repository": {
+    "url": "https://github.com/alphaaiservice/voicemint-mcp",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@voicemint/mcp",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "VOICEMINT_API_KEY",
+          "description": "VoiceMint secret key (vm_sk_...). Use a test key (vm_sk_test_...) while trying things out.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "VOICEMINT_MCP_TOOLSETS",
+          "description": "Tool groups to load: auto (from the key's permissions), all, or a comma list of agents, voice, music, video, image, meet.",
+          "default": "auto"
+        }
+      ]
+    }
+  ]
+}

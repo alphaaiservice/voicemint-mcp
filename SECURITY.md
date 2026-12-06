@@ -6,6 +6,9 @@ Please do not open a public issue. Report it privately through GitHub's
 **Security → Report a vulnerability** on this repository, with steps to
 reproduce. We aim to acknowledge within 3 working days.
 
+If you cannot use GitHub's form, email **developers@alphaaiservice.com** with the subject
+"Security: voicemint-mcp". Do not include live secret keys in the report.
+
 ## How the server protects you
 
 - **No data or credentials of its own.** Every tool is a call to the
