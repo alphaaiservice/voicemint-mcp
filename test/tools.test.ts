@@ -12,8 +12,8 @@ const CASES: Record<string, [Record<string, unknown>, string, string, Record<str
   list_agents: [{ q: 'emi', limit: 5 }, 'GET', '/agents', { q: 'emi', limit: '5' }, undefined],
   get_agent: [{ agent_id: 'a1' }, 'GET', '/agents/a1', {}, undefined],
   create_agent: [
-    { name: 'EMI bot', instructions: 'Remind {name}', greeting: 'Hi' },
-    'POST', '/agents', {}, { name: 'EMI bot', instructions: 'Remind {name}', greeting: 'Hi' },
+    { name: 'Clinic reminder bot', instructions: 'Remind {name}', greeting: 'Hi' },
+    'POST', '/agents', {}, { name: 'Clinic reminder bot', instructions: 'Remind {name}', greeting: 'Hi' },
   ],
   publish_agent_version: [{ agent_id: 'a1', note: 'v2' }, 'POST', '/agents/a1/publish', {}, { note: 'v2' }],
   chat_with_agent: [{ agent_id: 'a1', message: 'hello' }, 'POST', '/agents/a1/chat', {}, { message: 'hello' }],

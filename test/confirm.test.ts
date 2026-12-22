@@ -8,7 +8,7 @@ import { clientFor, kit, routedApi } from './helpers.js';
 const PLACE = { agent_id: 'a1', to: '+919876543210', from_number_id: 'n1' };
 const callApi = () =>
   routedApi({
-    'GET /agents/a1': { id: 'a1', name: 'EMI bot', live_version: 2 },
+    'GET /agents/a1': { id: 'a1', name: 'Clinic reminder bot', live_version: 2 },
     'GET /agents/numbers': { items: [{ id: 'n1', number: '+14155550100', provider: 'twilio' }] },
     'GET /credits/balance': { total_available: 900 },
     'POST /agents/calls': [201, { call_id: 'c9', status: 'ringing' }],
@@ -29,9 +29,9 @@ describe('place_call', () => {
     const p = first.payload.preview;
     expect(p.to).toBe('+919876543210');
     expect(p.from_number.number).toBe('+14155550100');
-    expect(p.agent.name).toBe('EMI bot');
+    expect(p.agent.name).toBe('Clinic reminder bot');
     expect(p.credits.balance).toBe(900);
-    expect(p.summary).toContain('EMI bot');
+    expect(p.summary).toContain('Clinic reminder bot');
     const done = await toolkit.call('place_call', { ...PLACE, confirm_token: first.payload.confirm_token });
     expect(done.isError).toBe(false);
     expect(done.payload.result.call_id).toBe('c9');
