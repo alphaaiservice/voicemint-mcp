@@ -2,6 +2,11 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## 0.2.2 — 2026-12-22
+
+- README: the example now walks through a clinic appointment-reminder agent.
+  No code changes.
+
 ## 0.2.1 — 2026-12-06
 
 - Published from GitHub Actions through npm trusted publishing (OIDC), with
