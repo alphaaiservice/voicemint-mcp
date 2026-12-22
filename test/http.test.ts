@@ -40,8 +40,8 @@ async function connect(base: string, key: string): Promise<Client> {
 const PLACE = { agent_id: 'a1', to: '+919876543210' };
 const callRoutes = () =>
   routedApi({
-    'GET /agents': { items: [{ id: 'a1', name: 'EMI bot' }], total: 1 },
-    'GET /agents/a1': { id: 'a1', name: 'EMI bot' },
+    'GET /agents': { items: [{ id: 'a1', name: 'Clinic reminder bot' }], total: 1 },
+    'GET /agents/a1': { id: 'a1', name: 'Clinic reminder bot' },
     'GET /agents/numbers': { items: [] },
     'GET /credits/balance': [403, { detail: 'This API key does not have permission for media read access' }],
     'GET /meet/categories': [403, { detail: 'This API key does not have permission for meet read access' }],

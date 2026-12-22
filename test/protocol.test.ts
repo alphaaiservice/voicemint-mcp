@@ -15,8 +15,8 @@ const text = (result: any): any => JSON.parse(result.content[0].text);
 describe('MCP protocol (in memory)', () => {
   it('serves the catalogue', async () => {
     const api = routedApi({
-      'GET /agents': { items: [{ id: 'a1', name: 'EMI bot' }], total: 1 },
-      'GET /agents/a1': { id: 'a1', name: 'EMI bot' },
+      'GET /agents': { items: [{ id: 'a1', name: 'Clinic reminder bot' }], total: 1 },
+      'GET /agents/a1': { id: 'a1', name: 'Clinic reminder bot' },
       'GET /agents/numbers': { items: [] },
       'GET /credits/balance': { total_available: 10 },
       'GET /agents/calls/c1': { id: 'c1', to_number: '+919876543210', transcript: [] },
@@ -40,7 +40,7 @@ describe('MCP protocol (in memory)', () => {
 
       const result = await client.callTool({ name: 'list_agents', arguments: { limit: 1 } });
       expect(result.isError).toBeFalsy();
-      expect(text(result).result.items[0].name).toBe('EMI bot');
+      expect(text(result).result.items[0].name).toBe('Clinic reminder bot');
 
       const preview = await client.callTool({ name: 'place_call', arguments: { agent_id: 'a1', to: '+919876543210' } });
       expect(preview.isError).toBeFalsy();

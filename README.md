@@ -4,8 +4,8 @@ Lets an AI assistant (Claude Desktop, Claude Code, Cursor and any other
 [Model Context Protocol](https://modelcontextprotocol.io) client) work with
 your VoiceMint account: voice agents, phone calls and campaigns, Voice Lab
 (speech, voices, translation, dubbing), music, video, images and Meet.
-"Create a Hindi EMI-reminder agent and call my phone to test it", "make a
-30-second jingle for our bakery", "dub this video into Hindi".
+"Create a Hindi appointment-reminder agent for my clinic and call my phone to
+test it", "make a 30-second jingle for our bakery", "dub this video into Hindi".
 
 Every tool is one call (or a short sequence of calls) to the VoiceMint
 public API with **your** API key, so the API's permissions, billing,
